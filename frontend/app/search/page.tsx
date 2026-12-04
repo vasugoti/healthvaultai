@@ -1,0 +1,226 @@
+"use client";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
+import AppLayout from "@/components/AppLayout";
+import { searchApi } from "@/lib/api";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { Input } from "@/components/ui/input";
+import { Search, FileText, Activity, ArrowRight, Loader2, Calendar, Folder } from "lucide-react";
+
+interface SearchDoc {
+  id: string;
+  original_filename: string;
+  document_type: string | null;
+  report_date: string | null;
+  lab_name: string | null;
+  doctor_name: string | null;
+}
+
+interface SearchMetric {
+  id: string;
+  metric_name: string;
+  metric_category: string;
+  value: number;
+  unit: string;
+  measured_at: string | null;
+  verification_status: string;
+}
+
+export default function SearchPage() {
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [documents, setDocuments] = useState<SearchDoc[]>([]);
+  const [metrics, setMetrics] = useState<SearchMetric[]>([]);
+
+  useEffect(() => {
+    if (!isLoading && !user) router.replace("/auth/login");
+  }, [user, isLoading, router]);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setDocuments([]);
+      setMetrics([]);
+      setSearched(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await searchApi.search(query.trim());
+        setDocuments(res.data.documents || []);
+        setMetrics(res.data.metrics || []);
+        setSearched(true);
+      } catch (err) {
+        console.error("Search failed:", err);
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  return (
+    <AppLayout>
+      <div className="hv-reading-column">
+        <PageHeader title="Search HealthVault" description="Search across your uploaded documents, lab results, and extracted health metrics." />
+
+        {/* Search Bar */}
+        <div style={{ position: "relative", marginBottom: "2rem" }}>
+          <Input
+            type="text"
+            startIcon={<Search size={20} />}
+            endIcon={loading ? <Loader2 size={20} className="animate-spin text-primary" /> : undefined}
+            className="h-[50px] rounded-[var(--radius-lg)] ps-11 pe-11 text-base"
+            placeholder="Search by report name, biomarker (e.g. HbA1c, Vitamin D), doctor, or lab..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+        </div>
+
+        {/* Results */}
+        {searched && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
+            {/* Documents Section */}
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem" }}>
+                <FileText size={18} color="var(--primary-hover)" />
+                <h2 style={{ fontSize: "1.1rem", fontWeight: 600, color: "var(--foreground)", margin: 0 }}>
+                  Medical Documents ({documents.length})
+                </h2>
+              </div>
+
+              {documents.length === 0 ? (
+                <div style={{ padding: "1.5rem", background: "var(--surface)", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", color: "var(--subtle-foreground)", fontSize: "0.9rem" }}>
+                  No documents found matching &ldquo;{query}&rdquo;.
+                </div>
+              ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))", gap: "1rem" }}>
+                  {documents.map((doc) => (
+                    <Link
+                      key={doc.id}
+                      href={`/records`}
+                      style={{ textDecoration: "none", color: "inherit" }}
+                    >
+                      <Card className="cursor-pointer px-5 py-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md">
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem" }}>
+                          <div style={{
+                            padding: "0.5rem",
+                            borderRadius: "8px",
+                            background: "var(--primary-soft)",
+                            color: "var(--primary-hover)",
+                          }}>
+                            <FileText size={20} />
+                          </div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontWeight: 600, fontSize: "0.95rem", color: "var(--foreground)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              {doc.original_filename}
+                            </div>
+                            <div style={{ fontSize: "0.8rem", color: "var(--subtle-foreground)", marginTop: "0.25rem", display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                              {doc.report_date && (
+                                <span style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                                  <Calendar size={12} /> {doc.report_date}
+                                </span>
+                              )}
+                              {doc.document_type && (
+                                <Badge variant="info" className="text-[0.7rem] capitalize">
+                                  {doc.document_type}
+                                </Badge>
+                              )}
+                            </div>
+                            {doc.lab_name && (
+                              <div style={{ fontSize: "0.75rem", color: "var(--muted-foreground)", marginTop: "0.25rem" }}>
+                                Lab: {doc.lab_name}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </Card>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Metrics Section */}
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginBottom: "1rem" }}>
+                <Activity size={18} color="var(--primary-hover)" />
+                <h2 style={{ fontSize: "1.1rem", fontWeight: 600, color: "var(--foreground)", margin: 0 }}>
+                  Health Biomarkers & Metrics ({metrics.length})
+                </h2>
+              </div>
+
+              {metrics.length === 0 ? (
+                <div style={{ padding: "1.5rem", background: "var(--surface)", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", color: "var(--subtle-foreground)", fontSize: "0.9rem" }}>
+                  No metrics found matching &ldquo;{query}&rdquo;.
+                </div>
+              ) : (
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))", gap: "1rem" }}>
+                  {metrics.map((m) => (
+                    <Link
+                      key={m.id}
+                      href={`/metrics/${encodeURIComponent(m.metric_name)}`}
+                      style={{ textDecoration: "none", color: "inherit" }}
+                    >
+                      <Card className="cursor-pointer px-5 py-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md">
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                          <div>
+                            <div style={{ fontWeight: 600, fontSize: "0.95rem", color: "var(--foreground)" }}>
+                              {m.metric_name}
+                            </div>
+                            <div style={{ fontSize: "0.8rem", color: "var(--subtle-foreground)", marginTop: "0.2rem" }}>
+                              Category: <span style={{ textTransform: "capitalize" }}>{m.metric_category}</span>
+                            </div>
+                          </div>
+                          <div style={{ textAlign: "right" }}>
+                            <div style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--primary-hover)" }}>
+                              {m.value} <span style={{ fontSize: "0.75rem", fontWeight: 500 }}>{m.unit}</span>
+                            </div>
+                            {m.measured_at && (
+                              <div style={{ fontSize: "0.7rem", color: "var(--subtle-foreground)", marginTop: "0.15rem" }}>
+                                {new Date(m.measured_at).toLocaleDateString()}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </Card>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Empty Search Prompt */}
+        {!query.trim() && (
+          <div style={{
+            textAlign: "center",
+            padding: "4rem 2rem",
+            background: "var(--surface)",
+            borderRadius: "16px",
+            border: "1px dashed var(--border)",
+          }}>
+            <Search size={40} color="var(--subtle-foreground)" style={{ margin: "0 auto 1rem", opacity: 0.5 }} />
+            <h3 style={{ fontSize: "1.1rem", fontWeight: 600, color: "var(--foreground)", marginBottom: "0.5rem" }}>
+              Search across your complete health record
+            </h3>
+            <p style={{ fontSize: "0.85rem", color: "var(--muted-foreground)", maxWidth: "450px", margin: "0 auto" }}>
+              Quickly find any biomarker, blood test, lipid panel, doctor, or uploaded report. Try searching for &ldquo;Glucose&rdquo;, &ldquo;Lipid&rdquo;, or &ldquo;Vitamin D&rdquo;.
+            </p>
+          </div>
+        )}
+      </div>
+    </AppLayout>
+  );
+}
